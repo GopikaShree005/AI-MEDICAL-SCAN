@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>MedScan AI — Medical Imaging Analysis System</title>
+<link href="https://fonts.googleapis.com/css2?family=Exo+2:ital,wght@0,300;0,400;0,600;0,700;0,800;1,300&family=Share+Tech+Mono&display=swap" rel="stylesheet"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+:root{
+  --bg:#020507;--deep:#030a0f;--card:#050d14;--surface:#071219;
+  --border:#0a2535;--glow:#00d4ff;--glow2:#00ff9d;
+  --red:#ff3355;--amber:#ffb800;--text:#b8d8e8;--muted:#1e4055;--white:#e8f4ff;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+::-webkit-scrollbar{width:3px}
+::-webkit-scrollbar-track{background:var(--bg)}
+::-webkit-scrollbar-thumb{background:var(--glow);border-radius:2px}
+*{cursor:none!important}
+#cur{position:fixed;width:10px;height:10px;border-radius:50%;background:var(--glow);pointer-events:none;z-index:9999;transform:translate(-50%,-50%);box-shadow:0 0 10px var(--glow)}
+#cur2{position:fixed;width:36px;height:36px;border:1px solid rgba(0,212,255,.3);border-radius:50%;pointer-events:none;z-index:9998;transform:translate(-50%,-50%);transition:all .12s ease}
+body{background:var(--bg);color:var(--text);font-family:'Exo 2',sans-serif;min-height:100vh;overflow-x:hidden}
+body::after{content:'';position:fixed;inset:0;background:repeating-linear-gradient(0deg,transparent,transparent 3px,rgba(0,212,255,.008) 3px,rgba(0,212,255,.008) 4px);pointer-events:none;z-index:1}
+body::before{content:'';position:fixed;inset:0;background:radial-gradient(ellipse at 50% 50%,transparent 35%,rgba(0,0,0,.9) 100%);pointer-events:none;z-index:1}
+#three-canvas{position:fixed;inset:0;z-index:0;opacity:.7;pointer-events:none}
+.wrap{position:relative;z-index:2;max-width:1100px;margin:0 auto;padding:44px 24px 100px}
+
+/* TOPBAR */
+.topbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:64px;animation:dropIn .8s cubic-bezier(.16,1,.3,1) both}
+@keyframes dropIn{from{opacity:0;transform:translateY(-24px)}to{opacity:1;transform:translateY(0)}}
+.logo{display:flex;align-items:center;gap:14px}
+.logo-icon{width:48px;height:48px;border:1px solid rgba(0,212,255,.4);border-radius:6px;display:flex;align-items:center;justify-content:center;background:rgba(0,212,255,.05);animation:iconPulse 4s ease-in-out infinite}
+@keyframes iconPulse{0%,100%{box-shadow:0 0 10px rgba(0,212,255,.2)}50%{box-shadow:0 0 25px rgba(0,212,255,.5),inset 0 0 15px rgba(0,212,255,.1)}}
+.logo-icon svg{width:28px;height:28px}
+.logo-top{font-family:'Share Tech Mono',monospace;font-size:1.3rem;letter-spacing:.12em;color:var(--white);line-height:1}
+.logo-top span{color:var(--glow)}
+.logo-bot{font-size:.62rem;color:var(--muted);letter-spacing:.25em;text-transform:uppercase;margin-top:3px;font-weight:300}
+.status-row{display:flex;align-items:center;gap:10px}
+.badge{display:flex;align-items:center;gap:7px;border:1px solid var(--border);padding:6px 14px;border-radius:3px;font-family:'Share Tech Mono',monospace;font-size:.65rem;color:var(--muted);letter-spacing:.12em;text-transform:uppercase;background:rgba(0,212,255,.02);position:relative;overflow:hidden}
+.badge::after{content:'';position:absolute;top:0;left:-100%;width:100%;height:1px;background:linear-gradient(90deg,transparent,var(--glow),transparent);animation:sweep 3s ease-in-out infinite}
+@keyframes sweep{0%{left:-100%}100%{left:100%}}
+.live-dot{width:6px;height:6px;border-radius:50%;background:var(--glow2);box-shadow:0 0 8px var(--glow2);animation:liveBlink 2s ease-in-out infinite}
+@keyframes liveBlink{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.3;transform:scale(.7)}}
+
+/* HERO */
+.hero{margin-bottom:52px;animation:riseUp .8s .15s cubic-bezier(.16,1,.3,1) both}
+@keyframes riseUp{from{opacity:0;transform:translateY(32px)}to{opacity:1;transform:translateY(0)}}
+.eyebrow{display:flex;align-items:center;gap:10px;font-family:'Share Tech Mono',monospace;font-size:.68rem;color:var(--glow);letter-spacing:.25em;text-transform:uppercase;margin-bottom:18px}
+.eyebrow-line{width:36px;height:1px;background:linear-gradient(90deg,var(--glow),transparent)}
+.eyebrow-dot{width:4px;height:4px;border-radius:50%;background:var(--glow2);box-shadow:0 0 6px var(--glow2)}
+.hero h1{font-family:'Exo 2',sans-serif;font-size:clamp(1.9rem,4.5vw,3.5rem);font-weight:800;line-height:1.06;letter-spacing:-.01em;margin-bottom:18px}
+.h1-a{display:block;color:rgba(184,216,232,.5);font-weight:300;font-style:italic;font-size:.75em}
+.h1-b{display:block;background:linear-gradient(90deg,var(--glow),var(--glow2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;filter:drop-shadow(0 0 20px rgba(0,212,255,.4))}
+.h1-c{display:block;color:var(--white)}
+.hero p{font-size:.95rem;color:var(--muted);line-height:1.85;max-width:520px;font-weight:300;letter-spacing:.03em}
+.stats-row{display:flex;gap:32px;margin-top:28px;flex-wrap:wrap}
+.stat-item{display:flex;flex-direction:column;gap:4px}
+.stat-num{font-family:'Share Tech Mono',monospace;font-size:1.4rem;color:var(--glow);text-shadow:0 0 15px rgba(0,212,255,.5)}
+.stat-lbl{font-size:.62rem;color:var(--muted);letter-spacing:.12em;text-transform:uppercase}
+
+/* UPLOAD CARD */
+.ucard{background:var(--card);border:1px solid var(--border);border-radius:4px;padding:38px;margin-bottom:22px;position:relative;overflow:hidden;animation:riseUp .8s .25s cubic-bezier(.16,1,.3,1) both;transition:border-color .3s}
+.ucard:hover{border-color:rgba(0,212,255,.25)}
+.ucard::before,.ucard::after,.cb,.ct{content:'';position:absolute;width:18px;height:18px;border-color:rgba(0,212,255,.5);border-style:solid}
+.ucard::before{top:-1px;left:-1px;border-width:2px 0 0 2px}
+.ucard::after{top:-1px;right:-1px;border-width:2px 2px 0 0}
+.cb{bottom:-1px;right:-1px;border-width:0 2px 2px 0}
+.ct{bottom:-1px;left:-1px;border-width:0 0 2px 2px}
+.hb-line{position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,var(--glow),transparent);animation:hbSlide 3s ease-in-out infinite}
+@keyframes hbSlide{0%{opacity:.3}50%{opacity:1}100%{opacity:.3}}
+
+.drop-zone{border:1px dashed rgba(0,212,255,.18);border-radius:4px;padding:56px 24px;text-align:center;position:relative;overflow:hidden;transition:all .3s}
+.drop-zone:hover,.drop-zone.over{border-color:rgba(0,212,255,.5);background:rgba(0,212,255,.03)}
+.drop-zone::before{content:'';position:absolute;inset:0;background:radial-gradient(ellipse at center,rgba(0,212,255,.04) 0%,transparent 65%);opacity:0;transition:opacity .3s}
+.drop-zone:hover::before,.drop-zone.over::before{opacity:1}
+
+.med-icon{width:76px;height:76px;margin:0 auto 22px;position:relative}
+.med-ring{position:absolute;inset:0;border:1.5px solid transparent;border-radius:50%;animation:spinRing 3s linear infinite}
+.med-ring:nth-child(1){border-top-color:var(--glow);border-bottom-color:rgba(0,212,255,.2)}
+.med-ring:nth-child(2){inset:8px;border-top-color:var(--glow2);animation-direction:reverse;animation-duration:2s}
+.med-ring:nth-child(3){inset:16px;border-top-color:rgba(0,212,255,.4);animation-duration:4s}
+@keyframes spinRing{to{transform:rotate(360deg)}}
+.med-cross{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:28px;height:28px}
+.cross-v,.cross-h{position:absolute;background:var(--glow);border-radius:2px}
+.cross-v{width:6px;height:28px;left:50%;top:0;transform:translateX(-50%)}
+.cross-h{width:28px;height:6px;top:50%;left:0;transform:translateY(-50%)}
+.ecg-wrap{position:absolute;bottom:4px;left:50%;transform:translateX(-50%);width:60px;overflow:hidden;height:12px}
+.ecg-line{position:absolute;top:6px;left:0;width:200%;height:1px;background:var(--glow2);clip-path:polygon(0 0,8px 0,12px -5px,16px 8px,20px -8px,24px 5px,28px 0,50% 0,58px 0,62px -5px,66px 8px,70px -8px,74px 5px,78px 0,100% 0);animation:ecgMove 1.5s linear infinite}
+@keyframes ecgMove{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+
+.drop-label{font-family:'Exo 2',sans-serif;font-size:.9rem;font-weight:600;color:var(--white);margin-bottom:8px;letter-spacing:.04em}
+.drop-sub{font-size:.75rem;color:var(--muted);letter-spacing:.06em}
+.drop-sub u{color:var(--glow);text-decoration-color:rgba(0,212,255,.3)}
+#file{display:none}
+
+#prev-wrap{display:none;align-items:center;gap:14px;margin-top:20px;padding:14px 18px;background:var(--surface);border:1px solid var(--border);border-radius:3px;position:relative}
+#prev-wrap::before{content:'FILE LOADED';position:absolute;top:-1px;right:16px;background:var(--glow2);color:#000;font-family:'Share Tech Mono',monospace;font-size:.52rem;letter-spacing:.12em;padding:2px 8px}
+#prev-img{width:58px;height:58px;object-fit:cover;border-radius:3px;border:1px solid var(--border)}
+.prev-info{flex:1}
+.prev-name{font-size:.8rem;color:var(--white);margin-bottom:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:320px}
+.prev-size{font-size:.66rem;color:var(--muted);letter-spacing:.08em;font-family:'Share Tech Mono',monospace}
+.rm-btn{background:none;border:1px solid var(--border);color:var(--muted);border-radius:3px;padding:5px 12px;font-family:'Share Tech Mono',monospace;font-size:.65rem;letter-spacing:.1em;text-transform:uppercase;transition:all .2s}
+.rm-btn:hover{border-color:var(--red);color:var(--red)}
+
+.run-btn{width:100%;padding:17px;margin-top:22px;background:transparent;border:1px solid var(--glow);border-radius:3px;font-family:'Exo 2',sans-serif;font-weight:700;font-size:.88rem;letter-spacing:.18em;text-transform:uppercase;color:var(--glow);position:relative;overflow:hidden;transition:all .3s}
+.run-btn::before{content:'';position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(0,212,255,.12),transparent);transform:translateX(-100%);transition:transform .5s}
+.run-btn:hover::before{transform:translateX(100%)}
+.run-btn:hover{background:rgba(0,212,255,.07);box-shadow:0 0 28px rgba(0,212,255,.18);color:#fff}
+.run-btn:disabled{opacity:.2;border-color:var(--muted);color:var(--muted);box-shadow:none}
+
+.loader{display:none;margin-top:14px}
+.loader.on{display:block}
+.loader-bar{height:2px;background:var(--border);border-radius:1px;overflow:hidden;margin-bottom:8px}
+.loader-fill{height:100%;background:linear-gradient(90deg,var(--glow),var(--glow2),var(--glow));background-size:200% 100%;animation:loadSweep 1.2s ease-in-out infinite}
+@keyframes loadSweep{0%{width:0%;margin-left:0}50%{width:55%;margin-left:22%}100%{width:0%;margin-left:100%}}
+.loader-msg{font-family:'Share Tech Mono',monospace;font-size:.62rem;color:var(--glow);letter-spacing:.18em;text-align:center;animation:txtBlink 1s ease-in-out infinite}
+@keyframes txtBlink{0%,100%{opacity:1}50%{opacity:.25}}
+
+/* RESULTS */
+#results{display:none}
+.res-hd{display:flex;align-items:center;gap:12px;margin-bottom:18px;animation:riseUp .4s ease both}
+.res-hd-label{font-family:'Share Tech Mono',monospace;font-size:.65rem;color:var(--glow);letter-spacing:.22em;text-transform:uppercase}
+.res-hd-line{flex:1;height:1px;background:linear-gradient(90deg,rgba(0,212,255,.4),transparent)}
+
+/* 3 stat cards */
+.res-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-bottom:14px}
+@media(max-width:680px){.res-grid{grid-template-columns:1fr}}
+.rc{background:var(--card);border:1px solid var(--border);border-radius:3px;padding:26px;position:relative;overflow:hidden;animation:riseUp .4s ease both}
+.rc::after{content:'';position:absolute;top:0;left:0;right:0;height:1.5px}
+.rc.ok::after{background:linear-gradient(90deg,var(--glow2),rgba(0,255,157,.2))}
+.rc.bad::after{background:linear-gradient(90deg,var(--red),rgba(255,51,85,.2))}
+.rc.inf::after{background:linear-gradient(90deg,var(--glow),rgba(0,212,255,.2))}
+.rc.dis::after{background:linear-gradient(90deg,var(--amber),rgba(255,184,0,.2))}
+.rc-lbl{font-family:'Share Tech Mono',monospace;font-size:.58rem;color:var(--muted);text-transform:uppercase;letter-spacing:.18em;margin-bottom:12px}
+.rc-val{font-family:'Exo 2',sans-serif;font-size:1.9rem;font-weight:800;line-height:1;margin-bottom:6px}
+.rc.ok  .rc-val{color:var(--glow2);text-shadow:0 0 15px rgba(0,255,157,.4)}
+.rc.bad .rc-val{color:var(--red);text-shadow:0 0 15px rgba(255,51,85,.4)}
+.rc.inf .rc-val{color:var(--glow);text-shadow:0 0 15px rgba(0,212,255,.4)}
+.rc.dis .rc-val{color:var(--amber);font-size:1.05rem;line-height:1.35}
+.rc-sub{font-size:.7rem;color:var(--muted);letter-spacing:.05em;font-weight:300}
+.bar-wrap{margin-top:14px}
+.bar-track{height:4px;background:rgba(255,255,255,.04);border-radius:2px;overflow:hidden}
+.bar-fill{height:100%;border-radius:2px;width:0%;transition:width 1.4s cubic-bezier(.16,1,.3,1)}
+.bar-ok{background:linear-gradient(90deg,var(--glow2),rgba(0,255,157,.4));box-shadow:0 0 8px var(--glow2)}
+.bar-bad{background:linear-gradient(90deg,var(--red),rgba(255,51,85,.4));box-shadow:0 0 8px var(--red)}
+
+/* 4-IMAGE GRID — matches Colab output */
+.img-section{background:var(--card);border:1px solid var(--border);border-radius:3px;padding:28px;margin-bottom:14px;position:relative;overflow:hidden;animation:riseUp .4s .05s ease both}
+.img-section::before,.img-section::after,.is-b,.is-t{content:'';position:absolute;width:16px;height:16px;border-color:rgba(0,212,255,.3);border-style:solid}
+.img-section::before{top:-1px;left:-1px;border-width:2px 0 0 2px}
+.img-section::after{top:-1px;right:-1px;border-width:2px 2px 0 0}
+.is-b{bottom:-1px;right:-1px;border-width:0 2px 2px 0}
+.is-t{bottom:-1px;left:-1px;border-width:0 0 2px 2px}
+
+.img-section-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px}
+.img-section-title{font-family:'Share Tech Mono',monospace;font-size:.65rem;color:var(--glow);letter-spacing:.2em;text-transform:uppercase;display:flex;align-items:center;gap:10px}
+.is-dot{width:7px;height:7px;border-radius:50%;background:var(--glow);box-shadow:0 0 10px var(--glow);animation:liveBlink 2s ease-in-out infinite}
+.img-section-tag{font-family:'Share Tech Mono',monospace;font-size:.58rem;color:var(--glow2);border:1px solid rgba(0,255,157,.25);padding:4px 12px;border-radius:2px;background:rgba(0,255,157,.04);letter-spacing:.1em}
+
+/* 4-column image grid */
+.four-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+@media(max-width:760px){.four-grid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:420px){.four-grid{grid-template-columns:1fr}}
+
+.img-slot{border-radius:3px;overflow:hidden;border:1px solid var(--border);background:var(--surface);position:relative}
+.img-slot::after{content:'';position:absolute;inset:0;background:linear-gradient(135deg,rgba(0,212,255,.04),transparent);z-index:1;pointer-events:none}
+
+/* Scan line animation over images */
+.img-slot::before{content:'';position:absolute;top:-100%;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,var(--glow),transparent);opacity:.4;animation:imgScan 3s ease-in-out infinite;z-index:2}
+@keyframes imgScan{0%{top:-5%}100%{top:105%}}
+
+.img-slot img{width:100%;height:200px;object-fit:contain;display:block;image-rendering:pixelated;transition:transform .4s ease}
+.img-slot:hover img{transform:scale(1.05)}
+.img-cap{padding:9px 12px;border-top:1px solid var(--border);background:rgba(0,0,0,.5);display:flex;align-items:center;gap:7px;font-family:'Share Tech Mono',monospace;font-size:.56rem;color:var(--muted);letter-spacing:.1em;text-transform:uppercase}
+.cap-dot{width:5px;height:5px;border-radius:50%;flex-shrink:0}
+
+/* Class probability bars */
+.prob-section{background:var(--card);border:1px solid var(--border);border-radius:3px;padding:24px;margin-bottom:14px;animation:riseUp .4s .1s ease both}
+.prob-title{font-family:'Share Tech Mono',monospace;font-size:.65rem;color:var(--glow);letter-spacing:.2em;text-transform:uppercase;margin-bottom:18px;display:flex;align-items:center;gap:10px}
+.prob-row{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.prob-label{font-size:.68rem;color:var(--muted);width:220px;flex-shrink:0;font-weight:300;letter-spacing:.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prob-bar-track{flex:1;height:5px;background:rgba(255,255,255,.04);border-radius:3px;overflow:hidden}
+.prob-bar-fill{height:100%;border-radius:3px;transition:width 1.2s cubic-bezier(.16,1,.3,1);width:0%}
+.prob-pct{font-family:'Share Tech Mono',monospace;font-size:.65rem;width:42px;text-align:right;flex-shrink:0}
+
+#toast{display:none;position:fixed;bottom:30px;left:50%;transform:translateX(-50%);background:rgba(5,8,12,.97);border:1px solid var(--red);color:var(--red);padding:12px 26px;border-radius:3px;font-family:'Share Tech Mono',monospace;font-size:.7rem;z-index:9999;letter-spacing:.1em;box-shadow:0 0 24px rgba(255,51,85,.25)}
+
+.disc{margin-top:22px;padding:16px 22px;border:1px solid rgba(255,184,0,.12);border-radius:3px;font-size:.7rem;color:var(--muted);line-height:1.8;letter-spacing:.03em;font-weight:300;background:rgba(255,184,0,.02);animation:riseUp .4s .15s ease both}
+.disc b{color:rgba(255,184,0,.7)}
+
+.dna-p{position:fixed;width:3px;height:3px;border-radius:50%;pointer-events:none;z-index:1;opacity:0;animation:dnaFloat linear infinite}
+@keyframes dnaFloat{0%{transform:translateY(100vh) rotate(0deg);opacity:0}10%{opacity:.5}90%{opacity:.2}100%{transform:translateY(-10vh) rotate(360deg);opacity:0}}
+</style>
+</head>
+<body>
+<div id="cur"></div>
+<div id="cur2"></div>
+<canvas id="three-canvas"></canvas>
+
+<script>
+for(let i=0;i<30;i++){
+  const p=document.createElement('div');p.className='dna-p';
+  const g=Math.random()>.5;
+  p.style.cssText=`left:${Math.random()*100}vw;background:${g?'#00d4ff':'#00ff9d'};box-shadow:0 0 6px ${g?'#00d4ff':'#00ff9d'};animation-duration:${10+Math.random()*15}s;animation-delay:${Math.random()*12}s;width:${Math.random()>.7?4:2}px;height:${Math.random()>.7?4:2}px;`;
+  document.body.appendChild(p);
+}
+</script>
+
+<div class="wrap">
+
+  <div class="topbar">
+    <div class="logo">
+      <div class="logo-icon">
+        <svg viewBox="0 0 28 28" fill="none">
+          <rect x="10" y="2" width="8" height="24" rx="2" fill="#00d4ff" opacity=".9"/>
+          <rect x="2" y="10" width="24" height="8" rx="2" fill="#00d4ff" opacity=".9"/>
+          <rect x="11" y="3" width="6" height="22" rx="1" fill="#00ff9d" opacity=".3"/>
+          <rect x="3" y="11" width="22" height="6" rx="1" fill="#00ff9d" opacity=".3"/>
+          <circle cx="14" cy="14" r="3" fill="rgba(0,212,255,0.4)"/>
+        </svg>
+      </div>
+      <div>
+        <div class="logo-top">MED<span>SCAN</span> AI</div>
+        <div class="logo-bot">AI-Powered Medical Imaging Analysis System</div>
+      </div>
+    </div>
+    <div class="status-row">
+      <div class="badge"><div class="live-dot"></div>System Online</div>
+      <div class="badge" style="color:var(--glow);border-color:rgba(0,212,255,.2)">PathMNIST · 9-Class</div>
+    </div>
+  </div>
+
+  <div class="hero">
+    <div class="eyebrow">
+      <div class="eyebrow-line"></div>
+      <div class="eyebrow-dot"></div>
+      AI Diagnostics &nbsp;·&nbsp; Medical Imaging &nbsp;·&nbsp; Pathology Detection
+    </div>
+    <h1>
+      <span class="h1-a">Advanced</span>
+      <span class="h1-b">Medical Imaging</span>
+      <span class="h1-c">Analysis System</span>
+    </h1>
+    <p>Upload a medical tissue scan. The AI model analyses it in real-time — showing original, grayscale, Grad-CAM heatmap, and overlay — exactly like lab analysis. 100% local.</p>
+    <div class="stats-row">
+      <div class="stat-item"><div class="stat-num">9</div><div class="stat-lbl">Tissue Classes</div></div>
+      <div class="stat-item"><div class="stat-num">3D</div><div class="stat-lbl">CNN Model</div></div>
+      <div class="stat-item"><div class="stat-num">4</div><div class="stat-lbl">View Modes</div></div>
+      <div class="stat-item"><div class="stat-num">XAI</div><div class="stat-lbl">Grad-CAM</div></div>
+    </div>
+  </div>
+
+  <div class="ucard">
+    <div class="cb"></div><div class="ct"></div>
+    <div class="hb-line"></div>
+    <div class="drop-zone" id="drop"
+      ondragover="onDrag(event,true)" ondragleave="onDrag(event,false)"
+      ondrop="onDrop(event)" onclick="document.getElementById('file').click()">
+      <div class="med-icon">
+        <div class="med-ring"></div><div class="med-ring"></div><div class="med-ring"></div>
+        <div class="med-cross"><div class="cross-v"></div><div class="cross-h"></div></div>
+        <div class="ecg-wrap"><div class="ecg-line"></div></div>
+      </div>
+      <div class="drop-label">Drop Medical Image to Begin Analysis</div>
+      <div class="drop-sub">PNG · JPG · BMP · TIFF — <u>Browse Files</u></div>
+    </div>
+    <input type="file" id="file" accept="image/*" onchange="onFile(this.files[0])"/>
+    <div id="prev-wrap">
+      <img id="prev-img" src="" alt="preview"/>
+      <div class="prev-info">
+        <div class="prev-name" id="prev-name"></div>
+        <div class="prev-size" id="prev-size"></div>
+      </div>
+      <button class="rm-btn" onclick="clearFile()">✕ Clear</button>
+    </div>
+    <button class="run-btn" id="run-btn" disabled onclick="analyse()">
+      ⊕ &nbsp; Initiate Medical Image Analysis
+    </button>
+    <div class="loader" id="loader">
+      <div class="loader-bar"><div class="loader-fill"></div></div>
+      <div class="loader-msg" id="loader-msg">SCANNING TISSUE PATTERNS...</div>
+    </div>
+  </div>
+
+  <!-- RESULTS -->
+  <div id="results">
+
+    <!-- 3 stat cards -->
+    <div class="res-hd">
+      <div class="res-hd-label">Diagnostic Report</div>
+      <div class="res-hd-line"></div>
+    </div>
+    <div class="res-grid">
+      <div class="rc" id="res-card">
+        <div class="rc-lbl">Diagnosis</div>
+        <div class="rc-val" id="res-val">—</div>
+        <div class="rc-sub" id="res-sub">Awaiting scan</div>
+      </div>
+      <div class="rc dis">
+        <div class="rc-lbl">Detected Tissue Type</div>
+        <div class="rc-val" id="disease-val">—</div>
+        <div class="rc-sub">Histopathology classification</div>
+      </div>
+      <div class="rc inf">
+        <div class="rc-lbl">Confidence Score</div>
+        <div class="rc-val" id="conf-val">—</div>
+        <div class="rc-sub">Model certainty</div>
+        <div class="bar-wrap">
+          <div class="bar-track"><div class="bar-fill" id="conf-bar"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 4 IMAGES — same as Colab -->
+    <div class="img-section">
+      <div class="is-b"></div><div class="is-t"></div>
+      <div class="img-section-head">
+        <div class="img-section-title">
+          <div class="is-dot"></div>
+          Grad-CAM Visual Analysis
+        </div>
+        <div class="img-section-tag">4-VIEW · XAI · Explainability</div>
+      </div>
+      <div class="four-grid">
+        <div class="img-slot">
+          <img id="img-original" src="" alt="Original RGB"/>
+          <div class="img-cap">
+            <div class="cap-dot" style="background:var(--glow2);box-shadow:0 0 5px var(--glow2)"></div>
+            Original Scan (RGB)
+          </div>
+        </div>
+        <div class="img-slot">
+          <img id="img-gray" src="" alt="Grayscale"/>
+          <div class="img-cap">
+            <div class="cap-dot" style="background:var(--glow);box-shadow:0 0 5px var(--glow)"></div>
+            Grayscale Input
+          </div>
+        </div>
+        <div class="img-slot">
+          <img id="img-heatmap" src="" alt="Heatmap"/>
+          <div class="img-cap">
+            <div class="cap-dot" style="background:var(--red);box-shadow:0 0 5px var(--red)"></div>
+            Grad-CAM Heatmap
+          </div>
+        </div>
+        <div class="img-slot">
+          <img id="img-overlay" src="" alt="Overlay"/>
+          <div class="img-cap">
+            <div class="cap-dot" style="background:var(--amber);box-shadow:0 0 5px var(--amber)"></div>
+            Heatmap Overlay
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- CLASS PROBABILITY BARS -->
+    <div class="prob-section">
+      <div class="prob-title">
+        <div class="is-dot"></div>
+        All Class Probabilities
+      </div>
+      <div id="prob-bars"></div>
+    </div>
+
+    <div class="disc">
+      <b>⚕ Medical Disclaimer:</b> This system is intended for <b>research and educational purposes only</b>. Not a certified medical device. Do not use for clinical decision-making. Always consult a qualified medical professional.
+    </div>
+  </div>
+
+</div>
+<div id="toast"></div>
+
+<script>
+// CURSOR
+const cur=document.getElementById('cur'),cur2=document.getElementById('cur2');
+let mx=0,my=0,tx=0,ty=0;
+document.addEventListener('mousemove',e=>{mx=e.clientX;my=e.clientY;cur.style.left=mx+'px';cur.style.top=my+'px'});
+(function t(){tx+=(mx-tx)*.1;ty+=(my-ty)*.1;cur2.style.left=tx+'px';cur2.style.top=ty+'px';requestAnimationFrame(t)})();
+
+// THREE.JS
+(function(){
+  const canvas=document.getElementById('three-canvas');
+  const renderer=new THREE.WebGLRenderer({canvas,alpha:true,antialias:true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  renderer.setSize(innerWidth,innerHeight);
+  const scene=new THREE.Scene();
+  const cam=new THREE.PerspectiveCamera(55,innerWidth/innerHeight,.1,500);
+  cam.position.set(0,0,38);
+
+  function makeDNA(){
+    const g=new THREE.Group();
+    const pts1=[],pts2=[];
+    for(let i=0;i<200;i++){
+      const t=i/20;
+      pts1.push(new THREE.Vector3(Math.cos(t)*5,t*1.2-12,Math.sin(t)*5));
+      pts2.push(new THREE.Vector3(Math.cos(t+Math.PI)*5,t*1.2-12,Math.sin(t+Math.PI)*5));
+    }
+    const c1=new THREE.CatmullRomCurve3(pts1),c2=new THREE.CatmullRomCurve3(pts2);
+    g.add(new THREE.Mesh(new THREE.TubeGeometry(c1,200,.06,6,false),new THREE.MeshBasicMaterial({color:0x00d4ff,transparent:true,opacity:.5})));
+    g.add(new THREE.Mesh(new THREE.TubeGeometry(c2,200,.06,6,false),new THREE.MeshBasicMaterial({color:0x00ff9d,transparent:true,opacity:.5})));
+    return g;
+  }
+  const dna=makeDNA();dna.position.set(-22,0,-10);dna.scale.setScalar(1.4);scene.add(dna);
+  const dna2=makeDNA();dna2.position.set(22,0,-10);dna2.scale.setScalar(1.1);scene.add(dna2);
+
+  const sph=new THREE.Mesh(new THREE.IcosahedronGeometry(10,2),new THREE.MeshBasicMaterial({color:0x00d4ff,wireframe:true,transparent:true,opacity:.05}));
+  scene.add(sph);
+
+  const rings=[];
+  [[14,.06,0x00d4ff,.07,0],[11,.04,0x00ff9d,.05,1],[17,.03,0x004488,.04,2]].forEach(([r,t,c,op,idx])=>{
+    const m=new THREE.Mesh(new THREE.TorusGeometry(r,t,8,120),new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:op}));
+    m.rotation.x=idx*(Math.PI/5);m.rotation.y=idx*(Math.PI/7);
+    scene.add(m);rings.push(m);
+  });
+
+  const sGeo=new THREE.BufferGeometry();
+  const sPos=new Float32Array(3000*3);
+  for(let i=0;i<3000*3;i++) sPos[i]=(Math.random()-.5)*200;
+  sGeo.setAttribute('position',new THREE.BufferAttribute(sPos,3));
+  scene.add(new THREE.Points(sGeo,new THREE.PointsMaterial({color:0x00d4ff,size:.12,transparent:true,opacity:.35})));
+
+  let mouseX=0,mouseY=0;
+  document.addEventListener('mousemove',e=>{mouseX=(e.clientX/innerWidth-.5)*2;mouseY=(e.clientY/innerHeight-.5)*2});
+  window.addEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+
+  let t=0;
+  (function animate(){
+    requestAnimationFrame(animate);t+=.004;
+    dna.rotation.y=t*.4;dna.position.y=Math.sin(t*.3)*1.5;
+    dna2.rotation.y=-t*.35;dna2.position.y=Math.cos(t*.25)*1.5;
+    sph.rotation.y=t*.1+mouseX*.08;sph.rotation.x=mouseY*.05;
+    rings.forEach((r,i)=>{r.rotation.z=t*(.3+i*.1)});
+    cam.position.x=mouseX*1.5;cam.position.y=-mouseY*1;
+    renderer.render(scene,cam);
+  })();
+})();
+
+// LOADER MESSAGES
+const msgs=["SCANNING TISSUE PATTERNS...","RUNNING 3D CONVOLUTION LAYERS...","ANALYSING CELLULAR STRUCTURE...","COMPUTING GRAD-CAM GRADIENTS...","CLASSIFYING HISTOPATHOLOGY...","GENERATING DIAGNOSTIC REPORT..."];
+let msgTimer,msgIdx=0;
+
+// APP
+const API="http://127.0.0.1:8000/predict";
+let selFile=null;
+
+function onDrag(e,over){e.preventDefault();document.getElementById('drop').classList.toggle('over',over)}
+function onDrop(e){e.preventDefault();document.getElementById('drop').classList.remove('over');if(e.dataTransfer.files[0])onFile(e.dataTransfer.files[0])}
+function onFile(f){
+  if(!f||!f.type.startsWith('image/')){toast('INVALID FILE — IMAGE REQUIRED');return}
+  selFile=f;
+  const r=new FileReader();
+  r.onload=ev=>document.getElementById('prev-img').src=ev.target.result;
+  r.readAsDataURL(f);
+  document.getElementById('prev-name').textContent=f.name;
+  document.getElementById('prev-size').textContent=(f.size/1024).toFixed(1)+' KB';
+  document.getElementById('prev-wrap').style.display='flex';
+  document.getElementById('run-btn').disabled=false;
+  document.getElementById('results').style.display='none';
+}
+function clearFile(){
+  selFile=null;
+  document.getElementById('prev-wrap').style.display='none';
+  document.getElementById('run-btn').disabled=true;
+  document.getElementById('results').style.display='none';
+  document.getElementById('file').value='';
+}
+
+async function analyse(){
+  if(!selFile)return;
+  const btn=document.getElementById('run-btn');
+  const loader=document.getElementById('loader');
+  const lmsg=document.getElementById('loader-msg');
+  btn.disabled=true;btn.textContent='⊕  Analysing...';
+  loader.classList.add('on');
+  document.getElementById('results').style.display='none';
+  msgIdx=0;lmsg.textContent=msgs[0];
+  msgTimer=setInterval(()=>{msgIdx++;lmsg.textContent=msgs[msgIdx%msgs.length]},900);
+
+  try{
+    const form=new FormData();form.append('file',selFile);
+    const res=await fetch(API,{method:'POST',body:form});
+    const data=await res.json();
+    if(data.error){toast('ERROR: '+data.error);return}
+
+    // Stat cards
+    const isBad=data.result==='Disease Detected';
+    const card=document.getElementById('res-card');
+    card.className='rc '+(isBad?'bad':'ok');
+    document.getElementById('res-val').textContent=isBad?'DISEASE':'NORMAL';
+    document.getElementById('res-sub').textContent=isBad?'Pathology detected':'No pathology detected';
+    document.getElementById('disease-val').textContent=data.disease||'Unknown';
+    const pct=Math.round(data.confidence*100);
+    document.getElementById('conf-val').textContent=pct+'%';
+    const bar=document.getElementById('conf-bar');
+    bar.className='bar-fill '+(isBad?'bar-bad':'bar-ok');
+    setTimeout(()=>bar.style.width=pct+'%',80);
+
+    // 4 images — directly from base64
+    if(data.img_original) document.getElementById('img-original').src=data.img_original;
+    if(data.img_gray)     document.getElementById('img-gray').src=data.img_gray;
+    if(data.img_heatmap)  document.getElementById('img-heatmap').src=data.img_heatmap;
+    if(data.img_overlay)  document.getElementById('img-overlay').src=data.img_overlay;
+
+    // Probability bars
+    if(data.all_probs){
+      const container=document.getElementById('prob-bars');
+      container.innerHTML='';
+      const entries=Object.entries(data.all_probs).sort((a,b)=>b[1]-a[1]);
+      entries.forEach(([name,prob])=>{
+        const isPredicted=name===data.disease;
+        const color=isPredicted?(isBad?'var(--red)':'var(--glow2)'):'rgba(0,212,255,.3)';
+        const row=document.createElement('div');
+        row.className='prob-row';
+        row.innerHTML=`
+          <div class="prob-label" style="color:${isPredicted?color:'var(--muted)'};${isPredicted?'font-weight:600':''}">${name}${isPredicted?' ◄':''}</div>
+          <div class="prob-bar-track">
+            <div class="prob-bar-fill" style="background:${color};box-shadow:${isPredicted?'0 0 8px '+color:'none'}" data-w="${prob}"></div>
+          </div>
+          <div class="prob-pct" style="color:${color}">${prob}%</div>
+        `;
+        container.appendChild(row);
+      });
+      // Animate bars
+      setTimeout(()=>{
+        document.querySelectorAll('.prob-bar-fill').forEach(b=>{
+          b.style.width=b.dataset.w+'%';
+        });
+      },100);
+    }
+
+    document.getElementById('results').style.display='block';
+
+  }catch(e){
+    toast('CONNECTION FAILED — ENSURE UVICORN IS RUNNING ON PORT 8000');
+  }finally{
+    clearInterval(msgTimer);
+    btn.disabled=false;btn.textContent='⊕  Initiate Medical Image Analysis';
+    loader.classList.remove('on');
+  }
+}
+
+function toast(msg){
+  const t=document.getElementById('toast');
+  t.textContent=msg;t.style.display='block';
+  setTimeout(()=>t.style.display='none',5000);
+}
+</script>
+</body>
+</html>
