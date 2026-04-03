@@ -1,0 +1,314 @@
+# ============================================
+# MEDICAL AI - FULL TRAINING + HEATMAP CODE
+# ============================================
+
+!pip install medmnist --quiet
+
+import numpy as np
+import tensorflow as tf
+from tensorflow.keras import layers
+import matplotlib.pyplot as plt
+import matplotlib.cm as cm
+from PIL import Image as PILImage
+import medmnist
+from medmnist import INFO
+
+print("✅ Keras:", tf.keras.__version__)
+
+# -----------------------------
+# SETTINGS
+# -----------------------------
+DATA_FLAG  = 'pathmnist'
+IMG_SIZE   = 28
+DEPTH      = 8
+BATCH_SIZE = 32
+EPOCHS     = 3
+
+# -----------------------------
+# DISEASE NAMES
+# -----------------------------
+DISEASE_NAMES = {
+    0: "Adipose Tissue (Normal)",
+    1: "Background (Normal)",
+    2: "Debris",
+    3: "Lymphocytes",
+    4: "Mucus",
+    5: "Smooth Muscle",
+    6: "Normal Colon Mucosa",
+    7: "Cancer-Associated Stroma",
+    8: "Colorectal Adenocarcinoma"
+}
+NORMAL_CLASSES = {0, 1, 6}
+
+# -----------------------------
+# LOAD DATA
+# -----------------------------
+info      = INFO[DATA_FLAG]
+DataClass = getattr(medmnist, info['python_class'])
+
+train_dataset = DataClass(split='train', download=True)
+test_dataset  = DataClass(split='test',  download=True)
+
+X_train = train_dataset.imgs[:3000].astype("float32") / 255.0
+y_train = train_dataset.labels[:3000]
+X_test  = test_dataset.imgs[:500].astype("float32") / 255.0
+y_test  = test_dataset.labels[:500]
+
+# -----------------------------
+# LABEL HANDLING
+# -----------------------------
+y_train = y_train.squeeze()
+y_test  = y_test.squeeze()
+
+if len(y_train.shape) > 1:
+    y_train     = (y_train.sum(axis=1) > 0).astype(int)
+    y_test      = (y_test.sum(axis=1)  > 0).astype(int)
+    num_classes = 1
+    activation  = 'sigmoid'
+    loss_fn     = 'binary_crossentropy'
+else:
+    num_classes = len(np.unique(y_train))
+    activation  = 'softmax'
+    loss_fn     = 'sparse_categorical_crossentropy'
+
+print(f"✅ Classes: {num_classes} | Loss: {loss_fn}")
+
+# -----------------------------
+# 2D → 3D
+# -----------------------------
+def create_3d(images, depth):
+    volumes = []
+    for img in images:
+        if len(img.shape) == 3:
+            img = img[:, :, 0]
+        volumes.append(np.stack([img] * depth, axis=-1))
+    return np.array(volumes, dtype="float32")
+
+X_train = create_3d(X_train, DEPTH)[..., np.newaxis]
+X_test  = create_3d(X_test,  DEPTH)[..., np.newaxis]
+print(f"✅ Train shape: {X_train.shape}")
+
+# -----------------------------
+# BUILD MODEL
+# -----------------------------
+inputs = tf.keras.Input(shape=(IMG_SIZE, IMG_SIZE, DEPTH, 1))
+x = layers.Conv3D(16, (3,3,3), padding='same', activation='relu')(inputs)
+x = layers.MaxPooling3D((2,2,1))(x)
+x = layers.Conv3D(32, (3,3,3), padding='same', activation='relu')(x)
+x = layers.MaxPooling3D((2,2,1))(x)
+x = layers.Conv3D(64, (3,3,3), padding='same', activation='relu', name="last_conv")(x)
+x = layers.GlobalAveragePooling3D()(x)
+x = layers.Dense(64, activation='relu')(x)
+x = layers.Dropout(0.3)(x)
+outputs = layers.Dense(num_classes, activation=activation)(x)
+
+model = tf.keras.Model(inputs, outputs)
+model.compile(optimizer='adam', loss=loss_fn, metrics=['accuracy'])
+print("✅ Model built!")
+
+# -----------------------------
+# TRAIN
+# -----------------------------
+history = model.fit(
+    X_train, y_train,
+    validation_data=(X_test, y_test),
+    epochs=EPOCHS,
+    batch_size=BATCH_SIZE,
+    verbose=1
+)
+
+# -----------------------------
+# ACCURACY & LOSS PLOTS
+# -----------------------------
+fig, axes = plt.subplots(1, 2, figsize=(14, 4))
+fig.patch.set_facecolor('#0a0a0a')
+
+for ax in axes:
+    ax.set_facecolor('#0d0d0d')
+    ax.tick_params(colors='gray')
+    ax.spines['bottom'].set_color('#333')
+    ax.spines['left'].set_color('#333')
+    ax.spines['top'].set_visible(False)
+    ax.spines['right'].set_visible(False)
+
+axes[0].plot(history.history['accuracy'],     color='#00d4ff', linewidth=2, label='Train')
+axes[0].plot(history.history['val_accuracy'], color='#00ff9d', linewidth=2, label='Validation', linestyle='--')
+axes[0].set_title('Model Accuracy', color='white', fontsize=13, pad=12)
+axes[0].set_xlabel('Epoch', color='gray')
+axes[0].set_ylabel('Accuracy', color='gray')
+axes[0].legend(facecolor='#1a1a1a', edgecolor='#333', labelcolor='white')
+
+axes[1].plot(history.history['loss'],     color='#ff3355', linewidth=2, label='Train')
+axes[1].plot(history.history['val_loss'], color='#ffb800', linewidth=2, label='Validation', linestyle='--')
+axes[1].set_title('Model Loss', color='white', fontsize=13, pad=12)
+axes[1].set_xlabel('Epoch', color='gray')
+axes[1].set_ylabel('Loss', color='gray')
+axes[1].legend(facecolor='#1a1a1a', edgecolor='#333', labelcolor='white')
+
+plt.suptitle('Training Performance', color='white', fontsize=15, y=1.02)
+plt.tight_layout()
+plt.show()
+
+final_acc = history.history['val_accuracy'][-1] * 100
+print(f"\n✅ Final Validation Accuracy: {final_acc:.1f}%")
+
+# -----------------------------
+# GRAD-CAM FUNCTION (no cv2)
+# -----------------------------
+def compute_grad_cam(model, img_volume):
+    """
+    img_volume: shape (1, 28, 28, 8, 1)
+    Returns: heatmap numpy array (28, 28) normalized 0–1
+    """
+    grad_model = tf.keras.models.Model(
+        inputs=model.input,
+        outputs=[model.get_layer("last_conv").output, model.output]
+    )
+
+    with tf.GradientTape() as tape:
+        conv_outputs, predictions = grad_model(img_volume)
+        loss = tf.reduce_max(predictions)
+
+    grads   = tape.gradient(loss, conv_outputs)
+    weights = tf.reduce_mean(grads, axis=(0, 1, 2, 3))
+    cam     = tf.reduce_sum(weights * conv_outputs[0], axis=-1)
+
+    cam = np.maximum(cam.numpy(), 0)
+    if cam.max() != 0:
+        cam = cam / cam.max()
+
+    # Take first depth slice → (H, W)
+    return cam[:, :, 0]
+
+def apply_jet_colormap(h):
+    """Apply jet colormap to 2D array → RGB uint8 (no cv2)"""
+    h = np.clip(h, 0, 1)
+    rgba = cm.get_cmap('jet')(h)      # (H, W, 4) float
+    rgb  = (rgba[:, :, :3] * 255).astype(np.uint8)
+    return rgb
+
+def resize_array(arr, size):
+    """Resize 2D numpy array to (size x size) using PIL (no cv2)"""
+    pil = PILImage.fromarray((arr * 255).astype(np.uint8), mode='L')
+    pil = pil.resize((size, size), PILImage.BILINEAR)
+    return np.array(pil).astype(np.float32) / 255.0
+
+# -----------------------------
+# VISUALIZE: ORIGINAL + HEATMAP + OVERLAY
+# (for multiple test samples)
+# -----------------------------
+NUM_SAMPLES = 5   # how many samples to show
+
+fig, axes = plt.subplots(NUM_SAMPLES, 4, figsize=(16, NUM_SAMPLES * 4))
+fig.patch.set_facecolor('#060c10')
+
+col_titles = ['Original Scan (RGB)', 'Original (Gray)', 'Grad-CAM Heatmap', 'Overlay']
+for col, title in enumerate(col_titles):
+    axes[0][col].set_title(title, color='#00d4ff', fontsize=11, pad=10, fontweight='bold')
+
+for i in range(NUM_SAMPLES):
+    sample_vol  = X_test[i:i+1]         # (1, 28, 28, 8, 1)
+    sample_gray = X_test[i, :, :, 0, 0] # (28, 28)
+
+    # Original RGB from dataset
+    orig_rgb = test_dataset.imgs[i]      # (28, 28, 3)
+
+    # Prediction
+    preds      = model.predict(sample_vol, verbose=0)[0]
+    class_idx  = int(np.argmax(preds))
+    confidence = float(np.max(preds)) * 100
+    disease    = DISEASE_NAMES.get(class_idx, 'Unknown')
+    status     = "NORMAL" if class_idx in NORMAL_CLASSES else "DISEASE"
+    color      = '#00ff9d' if class_idx in NORMAL_CLASSES else '#ff3355'
+
+    # Grad-CAM
+    cam_raw     = compute_grad_cam(model, sample_vol)   # (H, W)
+    cam_resized = resize_array(cam_raw, 28)              # (28, 28)
+    heatmap_rgb = apply_jet_colormap(cam_resized)        # (28, 28, 3)
+
+    # Overlay: blend original gray with heatmap
+    gray_3ch = np.stack([sample_gray]*3, axis=-1)       # (28, 28, 3) 0–1
+    heatmap_f = heatmap_rgb.astype(np.float32) / 255.0  # (28, 28, 3) 0–1
+    overlay   = (0.5 * gray_3ch + 0.5 * heatmap_f)
+    overlay   = np.clip(overlay, 0, 1)
+
+    # Row label
+    row_label = f"[{status}] {disease}\nConf: {confidence:.1f}%"
+
+    for ax in axes[i]:
+        ax.set_facecolor('#0a0f14')
+        ax.axis('off')
+
+    # Col 0: Original RGB
+    axes[i][0].imshow(orig_rgb)
+    axes[i][0].set_ylabel(row_label, color=color, fontsize=9, rotation=0,
+                           labelpad=5, ha='right', va='center')
+
+    # Col 1: Grayscale
+    axes[i][1].imshow(sample_gray, cmap='gray', vmin=0, vmax=1)
+
+    # Col 2: Heatmap
+    im = axes[i][2].imshow(heatmap_rgb, vmin=0, vmax=255)
+
+    # Col 3: Overlay
+    axes[i][3].imshow(overlay, vmin=0, vmax=1)
+
+    # Border color based on result
+    for ax in axes[i]:
+        for spine in ax.spines.values():
+            spine.set_edgecolor(color)
+            spine.set_linewidth(1.5)
+            spine.set_visible(True)
+
+# Colorbar for heatmap column
+cbar_ax = fig.add_axes([0.92, 0.15, 0.01, 0.7])
+sm = plt.cm.ScalarMappable(cmap='jet', norm=plt.Normalize(vmin=0, vmax=1))
+cbar = fig.colorbar(sm, cax=cbar_ax)
+cbar.set_label('AI Attention', color='white', fontsize=10)
+cbar.ax.yaxis.set_tick_params(color='white')
+plt.setp(cbar.ax.yaxis.get_ticklabels(), color='white')
+
+plt.suptitle('Grad-CAM Medical Image Analysis — PathMNIST',
+             color='white', fontsize=15, y=1.01)
+plt.tight_layout(rect=[0, 0, 0.91, 1])
+plt.show()
+
+# -----------------------------
+# SINGLE SAMPLE DETAILED VIEW
+# -----------------------------
+print("\n📊 Detailed analysis for test sample 0:")
+sample_vol  = X_test[0:1]
+preds       = model.predict(sample_vol, verbose=0)[0]
+class_idx   = int(np.argmax(preds))
+confidence  = float(np.max(preds)) * 100
+disease     = DISEASE_NAMES.get(class_idx, 'Unknown')
+status      = "NORMAL" if class_idx in NORMAL_CLASSES else "DISEASE DETECTED"
+
+print(f"  🔍 Predicted Class : {class_idx}")
+print(f"  🏥 Tissue Type     : {disease}")
+print(f"  📊 Confidence      : {confidence:.1f}%")
+print(f"  ✅ Status          : {status}")
+
+# All class probabilities
+print(f"\n  📈 All class probabilities:")
+for idx, prob in enumerate(preds):
+    bar = '█' * int(prob * 30)
+    marker = ' ← predicted' if idx == class_idx else ''
+    print(f"  [{idx}] {DISEASE_NAMES[idx][:30]:<30} {prob*100:5.1f}% {bar}{marker}")
+
+# -----------------------------
+# SAVE TEST SAMPLE
+# -----------------------------
+PILImage.fromarray(test_dataset.imgs[0]).save("test_sample.png")
+print("\n✅ test_sample.png saved!")
+
+# -----------------------------
+# SAVE WEIGHTS + DOWNLOAD
+# -----------------------------
+model.save_weights("model_weights.weights.h5")
+print("✅ Weights saved!")
+
+from google.colab import files
+files.download("model_weights.weights.h5")
+files.download("test_sample.png")
+print("✅ Download complete! Replace model_weights.weights.h5 in your backend folder.")
